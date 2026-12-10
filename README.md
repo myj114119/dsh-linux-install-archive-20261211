@@ -16,12 +16,15 @@ dsh web --port 8787
 ## 快速开始
 
 ```bash
-# 方式一：直接跑（推荐用 Release 资产地址，见下方「为什么不用 raw」）
-curl -fsSL https://github.com/myj114119/dsh-linux-install/releases/latest/download/install.sh | bash
+# 方式一：一条命令（走 gh-proxy 镜像，国内网络实测可用）
+curl -fsSL https://gh-proxy.com/https://github.com/myj114119/dsh-linux-install/releases/latest/download/install.sh | bash
 
-# 方式二：下载后运行（能看清内容，更稳妥）
-curl -fsSLO https://github.com/myj114119/dsh-linux-install/releases/latest/download/install.sh
-bash install.sh
+# 方式二：先下载、看过再跑（更稳妥）
+curl -fsSL -o install.sh https://gh-proxy.com/https://github.com/myj114119/dsh-linux-install/releases/latest/download/install.sh
+bash -n install.sh && bash install.sh
+
+# 备用：jsDelivr CDN（按 tag 固定，不自动跟随新版本）
+curl -fsSL -o install.sh https://cdn.jsdelivr.net/gh/myj114119/dsh-linux-install@v1.0.0/install.sh
 ```
 
 常用参数：
@@ -58,17 +61,27 @@ npm uninstall -g @deepseek-ai/dsh   # 若装到了用户目录，加 --prefix "$
 rm -rf ~/.dsh                       # 会话、凭据、插件、配置都在这里（可选）
 ```
 
-## 为什么用 Release 而不是 raw
+## 下载地址与镜像（实测）
 
-GitHub 的网页、`git clone/push`、Release 下载一般不需要翻墙就能用（可能慢）。
-真正不稳定的是 `raw.githubusercontent.com` 这个子域名，所以**别把一键安装地址写成 raw 链接**。
+国内网络实测的连通性：
 
-`github.com/.../releases/download/...` 属于另一条路径，通常可用；发布时把 `install.sh` 作为 Release 附件上传，别只放在仓库里。
+| 域名 | 通 | 用途 |
+|---|---|---|
+| `api.github.com` | ✅ | gh 的 API 调用 |
+| `uploads.github.com` | ✅ | Release 资产上传 |
+| `github.com` | ❌ 超时 | 网页、`git push`、Release 直链 |
+| `raw.githubusercontent.com` | ❌ | 仓库文件直链 |
+| `objects.githubusercontent.com` | ❌ | Release 资产的实际下载域 |
+| `gh-proxy.com` / `ghfast.top` | ✅ | GitHub 下载代理 |
+| `cdn.jsdelivr.net` | ✅ | 仓库文件 CDN |
 
-如果还是慢，可以：
+所以一键安装地址用镜像包装；Release 原始地址保留给能直连的网络：
 
-- 用 Gitee 镜像仓库（国内快，但需要实名和审核）
-- 或把脚本直接 `scp` 到目标机器（只有几台机器时最省事，其实不需要托管）
+```
+https://github.com/myj114119/dsh-linux-install/releases/latest/download/install.sh
+```
+
+如果镜像也失效，最省事的办法是直接 `scp` 脚本过去（只有几台机器时不需要托管）。
 
 ## 测试状态
 
@@ -81,6 +94,7 @@ bash install.sh --prefix "$HOME/.local"
 ```
 
 - `apt` 分支为主要目标；`dnf` / `yum` / `pacman` 分支未实测
+- Release 资产与镜像地址已实测：`gh-proxy`、`ghfast`、`jsDelivr` 三条均返回 200、字节数一致、**LF 未被转成 CRLF**
 
 ## 离线 / 内网机器
 
@@ -96,20 +110,27 @@ tar czf dsh-offline.tar.gz ~/.nvm/versions/node/v24.*/ ~/.local/lib/node_modules
 
 拷贝过去解包、配好 PATH 即可，不需要联网安装。需要的话我可以补一个 `install-offline.sh`。
 
-## 发布
+## 维护（本仓库的实际做法）
+
+这个仓库第一次提交时 `github.com:443` 超时，`git push` 不可用，所以改用 **GitHub API 提交**（等价于 push，产生正常 commit）：
+
+```powershell
+$repo = "myj114119/dsh-linux-install"
+$b64  = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD/install.sh"))
+$sha  = (gh api "repos/$repo/contents/install.sh" | ConvertFrom-Json).sha
+
+gh api --method PUT "repos/$repo/contents/install.sh" `
+  -f "message=fix: ..." -f "content=$b64" -f "sha=$sha"
+```
+
+发新版本：
 
 ```bash
-cd dsh-linux-install
-git init -b main
-git add .
-git commit -m "feat: one-click installer for dsh on Linux"
-
-git remote add origin https://github.com/myj114119/dsh-linux-install.git
-git push -u origin main
-
-# 有 gh CLI 时，顺手把脚本发成 Release 资产
-gh release create v1.0.0 install.sh --title "v1.0.0" --notes "首个版本：Node 24 自动安装 + dsh 0.2.2-rc.5"
+gh release create v1.0.1 install.sh --title "v1.0.1" --notes "..."
 ```
+
+> `gh release` 走 `api.github.com` 与 `uploads.github.com`，这两个域名在受限网络下是通的，所以**发版不受影响**，只有 `git push` 受影响。
+> 网络正常时，`git push` + `gh release` 仍是更顺手的组合。
 
 ## License
 
